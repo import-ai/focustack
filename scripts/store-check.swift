@@ -6,7 +6,7 @@ func expect(_ cond: @autoclosure () -> Bool, _ msg: String, line: Int = #line) {
     if cond() { print("ok   \(msg)") } else { print("FAIL \(msg) (line \(line))"); failures += 1 }
 }
 
-let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["FOCUSSTACK_DATA_DIR"]!)
+let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["FOCUSTACK_DATA_DIR"]!)
 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 let stateURL = dir.appendingPathComponent("state.json")
 
@@ -68,6 +68,22 @@ expect(s.others.isEmpty && s.openCount == 1, "deleted hidden")
 
 let reloaded = Store()
 expect(reloaded.pinned.map(\.title) == ["P"] && reloaded.doneTodayCount == 1, "persisted and reloaded")
+
+// --- Copy data from the pre-rename FocusStack folder ---
+let legacyRoot = dir.appendingPathComponent("rename", isDirectory: true)
+let oldDir = legacyRoot.appendingPathComponent("FocusStack", isDirectory: true)
+let newDir = legacyRoot.appendingPathComponent("Focustack", isDirectory: true)
+try FileManager.default.createDirectory(at: oldDir, withIntermediateDirectories: true)
+try FileManager.default.copyItem(at: stateURL, to: oldDir.appendingPathComponent("state.json"))
+Store.migrateLegacyDirectory(from: oldDir, to: newDir)
+let copied = try Data(contentsOf: newDir.appendingPathComponent("state.json"))
+let original = try Data(contentsOf: stateURL)
+expect(copied == original, "old FocusStack data copied to Focustack")
+expect(FileManager.default.fileExists(atPath: oldDir.appendingPathComponent("state.json").path), "old data left in place")
+try "{}".data(using: .utf8)!.write(to: oldDir.appendingPathComponent("state.json"))
+Store.migrateLegacyDirectory(from: oldDir, to: newDir)
+let afterSecond = try Data(contentsOf: newDir.appendingPathComponent("state.json"))
+expect(afterSecond == copied, "existing Focustack data never overwritten")
 
 print(failures == 0 ? "\nALL PASSED" : "\n\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

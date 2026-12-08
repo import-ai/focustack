@@ -74,12 +74,13 @@ final class Store: ObservableObject {
     private let url: URL
 
     init() {
-        if let override = ProcessInfo.processInfo.environment["FOCUSSTACK_DATA_DIR"] {
+        if let override = ProcessInfo.processInfo.environment["FOCUSTACK_DATA_DIR"] {
             directory = URL(fileURLWithPath: override, isDirectory: true)
         } else {
-            directory = FileManager.default
-                .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("FocusStack", isDirectory: true)
+            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            directory = support.appendingPathComponent("Focustack", isDirectory: true)
+            Self.migrateLegacyDirectory(from: support.appendingPathComponent("FocusStack", isDirectory: true),
+                                        to: directory)
         }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         url = directory.appendingPathComponent("state.json")
@@ -106,6 +107,17 @@ final class Store: ObservableObject {
             try? FileManager.default.copyItem(at: url, to: backup)
             state = AppState()
         }
+    }
+
+    /// The app used to be called FocusStack. Copy (not move) its data on first launch,
+    /// so an old build still finds its own file if someone goes back to it.
+    static func migrateLegacyDirectory(from old: URL, to new: URL) {
+        let fm = FileManager.default
+        let newState = new.appendingPathComponent("state.json")
+        let oldState = old.appendingPathComponent("state.json")
+        guard !fm.fileExists(atPath: newState.path), fm.fileExists(atPath: oldState.path) else { return }
+        try? fm.createDirectory(at: new, withIntermediateDirectories: true)
+        try? fm.copyItem(at: oldState, to: newState)
     }
 
     // MARK: Persistence

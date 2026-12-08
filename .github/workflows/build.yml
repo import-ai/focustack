@@ -1,4 +1,4 @@
-name: Build FocusStack
+name: Build Focustack
 
 on:
   pull_request:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: focus-stack-build-${{ github.event_name }}-${{ github.ref }}
+  group: focustack-build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -37,7 +37,7 @@ jobs:
             echo "::error::Expected a three-part version in Resources/Info.plist"
             exit 1
           fi
-          name="focus-stack-v${version}"
+          name="focustack-v${version}"
           if [[ -n "$RELEASE_BUILD" ]]; then
             if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
               echo "::error::Release tag must match the app version: v$version"
@@ -74,9 +74,9 @@ jobs:
           set -euo pipefail
           : "${CSC_LINK:?Missing CSC_LINK (grant this repo access to the org secret)}"
 
-          keychain="$RUNNER_TEMP/focus-stack-sign.keychain-db"
+          keychain="$RUNNER_TEMP/focustack-sign.keychain-db"
           keychain_password="$(uuidgen)"
-          certificate="$RUNNER_TEMP/focus-stack-signing.p12"
+          certificate="$RUNNER_TEMP/focustack-signing.p12"
           umask 077
           trap 'unlink "$certificate"' EXIT
           printf '%s' "$CSC_LINK" | base64 --decode > "$certificate"
@@ -90,17 +90,17 @@ jobs:
             awk '/Developer ID Application:/ && !found { print $2; found = 1 }')"
           : "${identity:?The certificate must contain a valid Developer ID Application identity}"
           security list-keychains -d user -s "$keychain"
-          echo "FOCUSSTACK_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "FOCUSTACK_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
 
       - name: Build and verify Universal app
         env:
-          FOCUSSTACK_UNIVERSAL: "1"
+          FOCUSTACK_UNIVERSAL: "1"
         run: |
           set -euo pipefail
           ./scripts/build-app.sh
-          lipo build/FocusStack.app/Contents/MacOS/FocusStack -verify_arch arm64 x86_64
-          codesign --verify --deep --strict build/FocusStack.app
-          codesign -dv build/FocusStack.app 2>&1 | grep -E 'Identifier|Authority|flags' || true
+          lipo build/Focustack.app/Contents/MacOS/Focustack -verify_arch arm64 x86_64
+          codesign --verify --deep --strict build/Focustack.app
+          codesign -dv build/Focustack.app 2>&1 | grep -E 'Identifier|Authority|flags' || true
 
       - name: Package macOS disk image
         env:
@@ -109,9 +109,9 @@ jobs:
           set -euo pipefail
           staging="$(mktemp -d)"
           trap 'rm -rf "$staging"' EXIT
-          ditto build/FocusStack.app "$staging/FocusStack.app"
+          ditto build/Focustack.app "$staging/Focustack.app"
           ln -s /Applications "$staging/Applications"
-          hdiutil create -volname "FocusStack" -srcfolder "$staging" -fs HFS+ -format UDZO "$IMAGE_NAME"
+          hdiutil create -volname "Focustack" -srcfolder "$staging" -fs HFS+ -format UDZO "$IMAGE_NAME"
 
       - name: Notarize and staple the release disk image
         if: env.RELEASE_BUILD == '1'
@@ -130,7 +130,7 @@ jobs:
           trap 'unlink "$key"' EXIT
           printf '%s' "$APPLE_API_KEY_BASE64" | base64 --decode > "$key"
 
-          codesign --sign "$FOCUSSTACK_SIGN_IDENTITY" --timestamp --identifier pro.omnibox.focus-stack.dmg "$IMAGE_NAME"
+          codesign --sign "$FOCUSTACK_SIGN_IDENTITY" --timestamp --identifier pro.omnibox.focustack.dmg "$IMAGE_NAME"
           result=$(xcrun notarytool submit "$IMAGE_NAME" --key "$key" \
             --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" \
             --wait --timeout 25m --output-format json)

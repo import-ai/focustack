@@ -29,30 +29,32 @@ struct WidgetView: View {
                 Divider()
                 bannerView(b)
             }
-            if !pinned.isEmpty {
-                Divider()
-                VStack(spacing: 0) { ForEach(pinned) { row($0) } }
-                    .padding(.vertical, 4)
-                if pinned.count > Store.pinnedSoftLimit {
-                    Text("Pin 了 \(pinned.count) 件，有点多了，挑最要紧的留着。")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 6)
-                }
-            }
-            Divider()
-            foldToggle(othersCount: others.count)
-            if model.expanded {
-                othersList(others)
-                addField
-                if store.doneTodayCount > 0 {
+            if !model.collapsed {
+                if !pinned.isEmpty {
                     Divider()
-                    Text("今天完成了 \(store.doneTodayCount) 件 ✓")
-                        .font(.caption)
-                        .foregroundStyle(.green)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                    VStack(spacing: 0) { ForEach(pinned) { row($0) } }
+                        .padding(.vertical, 4)
+                    if pinned.count > Store.pinnedSoftLimit {
+                        Text("Pin 了 \(pinned.count) 件，有点多了，挑最要紧的留着。")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 6)
+                    }
+                }
+                Divider()
+                foldToggle(othersCount: others.count)
+                if model.expanded {
+                    othersList(others)
+                    addField
+                    if store.doneTodayCount > 0 {
+                        Divider()
+                        Text("今天完成了 \(store.doneTodayCount) 件 ✓")
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                    }
                 }
             }
         }
@@ -64,11 +66,29 @@ struct WidgetView: View {
 
     private var header: some View {
         HStack(spacing: 6) {
+            Button {
+                model.collapsed.toggle()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .rotationEffect(.degrees(model.collapsed ? -90 : 0))
+                    .frame(width: 12)
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help(model.collapsed ? "展开" : "全部收起（包括 Pin 的）")
             Text("待办")
                 .font(.system(size: 12, weight: .semibold))
             Text("\(store.openCount)")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
+            if model.collapsed, !store.pinned.isEmpty {
+                Label("\(store.pinned.count)", systemImage: "pin.fill")
+                    .labelStyle(.titleAndIcon)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                    .help("收起了 \(store.pinned.count) 件 Pin 的待办")
+            }
             Spacer()
             Menu {
                 Toggle("登录时自动启动", isOn: Binding(
@@ -83,7 +103,7 @@ struct WidgetView: View {
                 ))
                 Button("打开数据文件夹", action: actions.openDataFolder)
                 Divider()
-                Button("退出 FocusStack", action: actions.quit)
+                Button("退出 Focustack", action: actions.quit)
             } label: {
                 Image(systemName: "gearshape")
             }
