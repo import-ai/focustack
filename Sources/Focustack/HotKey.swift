@@ -21,7 +21,7 @@ final class HotKeyCenter {
             refs.append(ref)
             return true
         }
-        NSLog("FocusStack: failed to register hotkey \(id), status \(status)")
+        NSLog("Focustack: failed to register hotkey \(id), status \(status)")
         return false
     }
 

@@ -23,20 +23,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         widget = WidgetController(store: store, model: model, actions: actions)
         widget.show()
         let env = ProcessInfo.processInfo.environment
-        if env["FOCUSSTACK_EXPANDED"] == "1" {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.model.expanded = true }
-        }
-        if let dir = env["FOCUSSTACK_SNAPSHOT_DIR"] {
-            // Debug: write collapsed.png and expanded.png, then quit.
-            let base = URL(fileURLWithPath: dir, isDirectory: true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                self.widget.snapshot(to: base.appendingPathComponent("collapsed.png"))
+        if env["FOCUSTACK_EXPANDED"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                self.model.collapsed = false
                 self.model.expanded = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                    self.widget.snapshot(to: base.appendingPathComponent("expanded.png"))
+            }
+        }
+        if let dir = env["FOCUSTACK_SNAPSHOT_DIR"] {
+            // Debug: write collapsed.png, expanded.png and minimized.png, then quit.
+            let base = URL(fileURLWithPath: dir, isDirectory: true)
+            let wasCollapsed = model.collapsed
+            model.collapsed = false
+            let shots: [(String, () -> Void)] = [
+                ("collapsed.png", {}),
+                ("expanded.png", { self.model.expanded = true }),
+                ("minimized.png", { self.model.collapsed = true }),
+            ]
+            func take(_ i: Int) {
+                guard i < shots.count else {
+                    self.model.collapsed = wasCollapsed
                     NSApp.terminate(nil)
+                    return
+                }
+                shots[i].1()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    self.widget.snapshot(to: base.appendingPathComponent(shots[i].0))
+                    take(i + 1)
                 }
             }
+            take(0)
         }
 
         registerHotKeys()

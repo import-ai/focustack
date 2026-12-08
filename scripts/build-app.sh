@@ -1,30 +1,30 @@
 #!/usr/bin/env bash
-# Build FocusStack.app (no Xcode needed for the default single-arch build).
+# Build Focustack.app (no Xcode needed for the default single-arch build).
 #
-#   ./scripts/build-app.sh             build/FocusStack.app, ad-hoc signed
+#   ./scripts/build-app.sh             build/Focustack.app, ad-hoc signed
 #   ./scripts/build-app.sh --install   also copy into ~/Applications
 #
 # Environment:
-#   FOCUSSTACK_UNIVERSAL=1             build arm64 + x86_64 (needs full Xcode)
-#   FOCUSSTACK_SIGN_IDENTITY=<id>      sign with this identity (hardened runtime + timestamp);
+#   FOCUSTACK_UNIVERSAL=1              build arm64 + x86_64 (needs full Xcode)
+#   FOCUSTACK_SIGN_IDENTITY=<id>       sign with this identity (hardened runtime + timestamp);
 #                                      defaults to "-" (ad-hoc)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-identity="${FOCUSSTACK_SIGN_IDENTITY:--}"
+identity="${FOCUSTACK_SIGN_IDENTITY:--}"
 
-if [[ -n "${FOCUSSTACK_UNIVERSAL:-}" ]]; then
+if [[ -n "${FOCUSTACK_UNIVERSAL:-}" ]]; then
   swift build -c release --arch arm64 --arch x86_64
-  bin=.build/apple/Products/Release/FocusStack
+  bin=.build/apple/Products/Release/Focustack
 else
   swift build -c release
-  bin=.build/release/FocusStack
+  bin=.build/release/Focustack
 fi
 
-APP=build/FocusStack.app
+APP=build/Focustack.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$bin" "$APP/Contents/MacOS/FocusStack"
+cp "$bin" "$APP/Contents/MacOS/Focustack"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
 if [[ "$identity" == "-" ]]; then
@@ -37,8 +37,11 @@ echo "Built $APP"
 
 if [[ "${1:-}" == "--install" ]]; then
   mkdir -p "$HOME/Applications"
+  pkill -x Focustack 2>/dev/null || true
+  # Pre-rename build (its data is copied over on first launch).
   pkill -x FocusStack 2>/dev/null || true
   rm -rf "$HOME/Applications/FocusStack.app"
+  rm -rf "$HOME/Applications/Focustack.app"
   cp -R "$APP" "$HOME/Applications/"
-  echo "Installed to ~/Applications/FocusStack.app"
+  echo "Installed to ~/Applications/Focustack.app"
 fi
