@@ -39,7 +39,7 @@ CI（`.github/workflows/build.yml`）在 PR / main 上构建 Universal 的未签
 Developer ID 签名、公证、staple，并发布到 GitHub Release：
 
 ```bash
-git tag v0.1.1 && git push origin v0.1.1
+git tag v0.1.2 && git push origin v0.1.2
 ```
 
 调试用环境变量：`FOCUSTACK_DATA_DIR`（换数据目录）、`FOCUSTACK_EXPANDED=1`（启动即展开）、
