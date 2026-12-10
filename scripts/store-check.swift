@@ -69,6 +69,32 @@ expect(s.others.isEmpty && s.openCount == 1, "deleted hidden")
 let reloaded = Store()
 expect(reloaded.pinned.map(\.title) == ["P"] && reloaded.doneTodayCount == 1, "persisted and reloaded")
 
+// --- Done list ---
+try FileManager.default.removeItem(at: stateURL)
+let d = Store()
+d.add("X"); d.add("Y", pinned: true); d.add("Z")
+let x = d.others.first { $0.title == "X" }!.id
+let y = d.pinned.first!.id
+let z = d.others.first { $0.title == "Z" }!.id
+d.complete(x); Thread.sleep(forTimeInterval: 0.01)
+d.complete(y); Thread.sleep(forTimeInterval: 0.01)
+d.complete(z)
+expect(d.done.map(\.title) == ["Z", "Y", "X"], "done: most recently completed first")
+expect(d.doneTodayCount == 3 && d.doneThisWeekCount() == 3, "done counted today and this week")
+d.delete(z)
+expect(d.done.map(\.title) == ["Y", "X"] && d.doneTodayCount == 2, "deleted excluded from done")
+d.restore(y)
+expect(d.pinned.map(\.id) == [y], "restore keeps pin")
+d.restore(x)
+expect(d.others.map(\.title) == ["X"] && d.done.isEmpty, "restore returns to open")
+d.add("W")
+expect(d.others.map(\.title) == ["W", "X"], "restored item keeps original position")
+
+var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+let noon = ISO8601DateFormatter().date(from: "2026-12-10T12:00:00Z")!
+expect(Store.recentCutoff(days: 7, now: noon, calendar: utc) == ISO8601DateFormatter().date(from: "2026-12-04T00:00:00Z")!,
+       "last 7 days = today + 6 previous days")
+
 // --- Copy data from the pre-rename FocusStack folder ---
 let legacyRoot = dir.appendingPathComponent("rename", isDirectory: true)
 let oldDir = legacyRoot.appendingPathComponent("FocusStack", isDirectory: true)

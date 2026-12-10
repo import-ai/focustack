@@ -19,6 +19,7 @@ struct WidgetView: View {
     @State private var newTitle = ""
     @State private var fading: Set<UUID> = []
     @State private var editingID: UUID?
+    @State private var showOlderDone = false
 
     var body: some View {
         let pinned = store.pinned
@@ -47,14 +48,7 @@ struct WidgetView: View {
                 if model.expanded {
                     othersList(others)
                     addField
-                    if store.doneTodayCount > 0 {
-                        Divider()
-                        Text("今天完成了 \(store.doneTodayCount) 件 ✓")
-                            .font(.caption)
-                            .foregroundStyle(.green)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                    }
+                    doneSection
                 }
             }
         }
@@ -88,6 +82,12 @@ struct WidgetView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.orange)
                     .help("收起了 \(store.pinned.count) 件 Pin 的待办")
+            }
+            if model.collapsed, store.doneTodayCount > 0 {
+                Text("✓\(store.doneTodayCount)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.green)
+                    .help("今天完成了 \(store.doneTodayCount) 件")
             }
             Spacer()
             Menu {
@@ -167,6 +167,97 @@ struct WidgetView: View {
         .font(.system(size: 13))
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    // MARK: Done
+
+    @ViewBuilder private var doneSection: some View {
+        let done = store.done
+        if !done.isEmpty {
+            let cutoff = Store.recentCutoff()
+            let recent = done.filter { $0.doneAt! >= cutoff }
+            let older = done.filter { $0.doneAt! < cutoff }
+            Divider()
+            Button {
+                model.doneExpanded.toggle()
+                if !model.doneExpanded { showOlderDone = false }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .rotationEffect(.degrees(model.doneExpanded ? 90 : 0))
+                    Text("✓ 已完成").foregroundStyle(.green)
+                    Text("今天 \(store.doneTodayCount) · 本周 \(store.doneThisWeekCount())")
+                    Spacer()
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if model.doneExpanded {
+                let shown = showOlderDone ? done : recent
+                let list = VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Self.groupByDay(shown), id: \.day) { group in
+                        Text(Self.dayLabel(group.day))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 12)
+                            .padding(.top, 6)
+                            .padding(.bottom, 2)
+                        ForEach(group.items) { t in
+                            DoneRow(task: t,
+                                    onRestore: { store.restore(t.id) },
+                                    onDelete: { store.delete(t.id) })
+                        }
+                    }
+                    if !older.isEmpty && !showOlderDone {
+                        Button { showOlderDone = true } label: {
+                            Text("更早 \(older.count) 件 ›")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.bottom, 4)
+                if shown.count > Self.scrollThreshold {
+                    ScrollView { list }.frame(height: 300)
+                } else {
+                    list
+                }
+            }
+        }
+    }
+
+    private static func groupByDay(_ items: [TaskItem]) -> [(day: Date, items: [TaskItem])] {
+        let cal = Calendar.current
+        var groups: [(day: Date, items: [TaskItem])] = []
+        for t in items {
+            let day = cal.startOfDay(for: t.doneAt!)
+            if groups.last?.day == day { groups[groups.count - 1].items.append(t) } else { groups.append((day, [t])) }
+        }
+        return groups
+    }
+
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "M月d日 EEE"
+        return f
+    }()
+
+    private static func dayLabel(_ day: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(day) { return "今天" }
+        if cal.isDateInYesterday(day) { return "昨天" }
+        return dayFormatter.string(from: day)
     }
 
     // MARK: Rows
@@ -281,6 +372,59 @@ struct TaskRow: View {
         .contextMenu {
             Button(task.pinned ? "取消 Pin" : "Pin", action: onTogglePin)
             Button("重命名", action: onStartEdit)
+            Divider()
+            Button("删除", action: onDelete)
+        }
+    }
+}
+
+struct DoneRow: View {
+    let task: TaskItem
+    let onRestore: () -> Void
+    let onDelete: () -> Void
+
+    @State private var hovering = false
+
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Button(action: onRestore) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Color.green.opacity(0.8))
+            }
+            .buttonStyle(.borderless)
+            .help("恢复为未完成")
+
+            Text(task.title)
+                .strikethrough()
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button(action: onRestore) {
+                Image(systemName: "arrow.uturn.backward")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .opacity(hovering ? 1 : 0)
+            .help("恢复为未完成")
+
+            Text(task.doneAt.map { Self.timeFormatter.string(from: $0) } ?? "")
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(.tertiary)
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background(hovering ? Color.primary.opacity(0.06) : Color.clear)
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("恢复", action: onRestore)
             Divider()
             Button("删除", action: onDelete)
         }
