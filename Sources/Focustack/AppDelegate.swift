@@ -30,13 +30,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if let dir = env["FOCUSTACK_SNAPSHOT_DIR"] {
-            // Debug: write collapsed.png, expanded.png and minimized.png, then quit.
+            // Debug: write collapsed / expanded / done / minimized PNGs, then quit.
             let base = URL(fileURLWithPath: dir, isDirectory: true)
             let wasCollapsed = model.collapsed
             model.collapsed = false
             let shots: [(String, () -> Void)] = [
                 ("collapsed.png", {}),
                 ("expanded.png", { self.model.expanded = true }),
+                ("done.png", { self.model.doneExpanded = true }),
                 ("minimized.png", { self.model.collapsed = true }),
             ]
             func take(_ i: Int) {

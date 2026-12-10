@@ -146,8 +146,25 @@ final class Store: ObservableObject {
     var others: [TaskItem] { state.tasks.filter { $0.isOpen && !$0.pinned } }
     var openCount: Int { state.tasks.filter(\.isOpen).count }
 
-    var doneTodayCount: Int {
-        state.tasks.filter { $0.deletedAt == nil && ($0.doneAt.map { Calendar.current.isDateInToday($0) } ?? false) }.count
+    /// Completed and not deleted, most recently completed first.
+    var done: [TaskItem] {
+        state.tasks.filter { $0.doneAt != nil && $0.deletedAt == nil }
+            .sorted { $0.doneAt! > $1.doneAt! }
+    }
+
+    var doneTodayCount: Int { doneCount(since: Calendar.current.startOfDay(for: Date())) }
+
+    func doneThisWeekCount(now: Date = Date(), calendar: Calendar = .current) -> Int {
+        doneCount(since: calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now)
+    }
+
+    /// Start of the day `days - 1` days ago: "the last 7 days" includes today.
+    static func recentCutoff(days: Int = 7, now: Date = Date(), calendar: Calendar = .current) -> Date {
+        calendar.date(byAdding: .day, value: -(days - 1), to: calendar.startOfDay(for: now)) ?? now
+    }
+
+    private func doneCount(since start: Date) -> Int {
+        state.tasks.filter { $0.deletedAt == nil && ($0.doneAt.map { $0 >= start } ?? false) }.count
     }
 
     // MARK: Mutations
@@ -172,6 +189,8 @@ final class Store: ObservableObject {
     }
 
     func complete(_ id: UUID) { update(id) { $0.doneAt = Date() } }
+    /// Back to open, in its original spot (completing never moves it), pin kept.
+    func restore(_ id: UUID) { update(id) { $0.doneAt = nil } }
     func togglePin(_ id: UUID) { update(id) { $0.pinned.toggle() } }
     func delete(_ id: UUID) { update(id) { $0.deletedAt = Date() } }
 

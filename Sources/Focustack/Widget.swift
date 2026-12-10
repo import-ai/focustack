@@ -13,6 +13,8 @@ final class WidgetModel: ObservableObject {
     @Published var collapsed = UserDefaults.standard.bool(forKey: WidgetModel.collapsedKey) {
         didSet { UserDefaults.standard.set(collapsed, forKey: Self.collapsedKey) }
     }
+    /// "已完成" list under the others; transient like `expanded`.
+    @Published var doneExpanded = false
     @Published var banner: Banner?
     private var hideWork: DispatchWorkItem?
 
