@@ -17,7 +17,7 @@
 | 双击标题 | 重命名 |
 | 右键 | Pin / 重命名 / 删除 |
 | 拖动标题栏「待办」 | 移动位置（会记住；放在屏幕右半边时向左对齐） |
-| 拖到另一台显示器 | 记住这台显示器。拔掉后临时回到主显示器，重新接上会自动回去 |
+| 拖到另一台显示器 | 记成偏好显示器，每台显示器各记各的位置。偏好的那台不在时回到内建屏（合盖时用第一块屏），重新接上会自动回去 |
 | ⚙ | 登录时自动启动、打开数据文件夹、退出 |
 
 ## 构建
@@ -39,7 +39,7 @@ CI（`.github/workflows/build.yml`）在 PR / main 上构建 Universal 的未签
 Developer ID 签名、公证、staple，并发布到 GitHub Release：
 
 ```bash
-git tag v0.1.2 && git push origin v0.1.2
+git tag v0.1.3 && git push origin v0.1.3
 ```
 
 调试用环境变量：`FOCUSTACK_DATA_DIR`（换数据目录）、`FOCUSTACK_EXPANDED=1`（启动即展开）、

@@ -13,6 +13,13 @@ extension NSScreen {
 
     /// The screen with the menu bar; AppKit's global coordinates are relative to it.
     static var primary: NSScreen? { screens.first }
+
+    static var placementDisplays: [PlacementDisplay] {
+        screens.map { s in
+            PlacementDisplay(id: s.stableID, name: s.localizedName, visibleFrame: s.visibleFrame,
+                             isBuiltIn: s.displayID.map { CGDisplayIsBuiltin($0) != 0 } ?? false)
+        }
+    }
 }
 
 /// Watches whether some other app is covering the given screen entirely:

@@ -37,11 +37,12 @@ final class WidgetController {
     private let host: NSView
     private var dragStart: (mouse: NSPoint, origin: NSPoint)?
     private var observers: [NSObjectProtocol] = []
-    private var placement: Placement?
+    private var memory = PlacementMemory()
     private var fullScreen: FullScreenWatcher!
     private var wantsVisible = false
 
-    private static let placementKey = "widgetPlacement"
+    private static let memoryKey = "widgetPlacements"
+    private static let singlePlacementKey = "widgetPlacement"   // 0.1.x: one display only
     private static let legacyPositionKey = "widgetPosition"
     private static let legacyBundleID = "pro.omnibox.focus-stack"
     private static let margin: CGFloat = 12
@@ -66,11 +67,12 @@ final class WidgetController {
         container.frame = hostingView.frame
         panel.contentView = container
         panel.setFrame(NSRect(origin: .zero, size: size), display: false)
-        placement = loadPlacement()
+        memory = loadMemory()
         panel.setFrame(targetFrame(size: size), display: false)
         hostingView.onIntrinsicSizeChange = { [weak self] size in self?.fit(size) }
 
-        // Displays plugged/unplugged/rearranged: go back to the preferred display if it's there.
+        // Displays plugged/unplugged/rearranged: go back to the preferred display if it's there,
+        // otherwise to the built-in one.
         observers.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -109,71 +111,59 @@ final class WidgetController {
     }
 
     // MARK: Positioning
-    /// Where the widget lives, relative to a specific display, so it goes back there
-    /// when that display is reconnected (and survives rearranging displays).
-    struct Placement: Codable, Equatable {
-        var displayID: String      // NSScreen.stableID
-        var displayName: String    // for humans reading the defaults
+    /// 0.1.x format: a single placement tied to one display.
+    private struct SinglePlacement: Codable {
+        var displayID: String
+        var displayName: String
         var anchoredRight: Bool
-        var edgeInset: Double      // from the visible frame's left (or right, if anchoredRight) edge
-        var topInset: Double       // from the visible frame's top edge
+        var edgeInset: Double
+        var topInset: Double
     }
 
-    /// Pre-0.2 format: absolute global coordinates.
+    /// Oldest format: absolute global coordinates.
     private struct LegacyPosition: Codable {
         var edgeX: Double
         var top: Double
         var anchoredRight: Bool
     }
 
-    private func loadPlacement() -> Placement? {
+    private func loadMemory() -> PlacementMemory {
         let d = UserDefaults.standard
-        if let data = d.data(forKey: Self.placementKey),
-           let p = try? JSONDecoder().decode(Placement.self, from: data) {
-            return p
+        if let data = d.data(forKey: Self.memoryKey),
+           let m = try? JSONDecoder().decode(PlacementMemory.self, from: data) {
+            return m
         }
-        // Carry over the position saved by FocusStack (old bundle id) or an older build.
-        let legacy = d.data(forKey: Self.legacyPositionKey)
-            ?? UserDefaults(suiteName: Self.legacyBundleID)?.data(forKey: Self.legacyPositionKey)
-        guard let legacy, let pos = try? JSONDecoder().decode(LegacyPosition.self, from: legacy) else { return nil }
-        let size = panel.frame.size
-        let x = pos.anchoredRight ? pos.edgeX - size.width : pos.edgeX
-        let frame = NSRect(x: x, y: pos.top - size.height, width: size.width, height: size.height)
-        guard NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }),
-              let p = placement(for: clamped(frame)) else { return nil }
-        save(p)
-        return p
+        var m = PlacementMemory()
+        if let data = d.data(forKey: Self.singlePlacementKey),
+           let old = try? JSONDecoder().decode(SinglePlacement.self, from: data) {
+            m.byDisplay[old.displayID] = Placement(displayName: old.displayName, anchoredRight: old.anchoredRight,
+                                                   edgeInset: old.edgeInset, topInset: old.topInset)
+            m.preferredDisplayID = old.displayID
+        } else {
+            // Carry over the position saved by FocusStack (old bundle id) or an older build.
+            let legacy = d.data(forKey: Self.legacyPositionKey)
+                ?? UserDefaults(suiteName: Self.legacyBundleID)?.data(forKey: Self.legacyPositionKey)
+            guard let legacy, let pos = try? JSONDecoder().decode(LegacyPosition.self, from: legacy) else { return m }
+            let size = panel.frame.size
+            let x = pos.anchoredRight ? pos.edgeX - size.width : pos.edgeX
+            let frame = NSRect(x: x, y: pos.top - size.height, width: size.width, height: size.height)
+            guard NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) else { return m }
+            m.record(frame: clamped(frame), displays: NSScreen.placementDisplays, prefer: true)
+        }
+        save(m)
+        return m
     }
 
-    private func save(_ p: Placement) {
-        placement = p
-        if let data = try? JSONEncoder().encode(p) {
-            UserDefaults.standard.set(data, forKey: Self.placementKey)
+    private func save(_ m: PlacementMemory) {
+        memory = m
+        if let data = try? JSONEncoder().encode(m) {
+            UserDefaults.standard.set(data, forKey: Self.memoryKey)
         }
     }
 
-    private func placement(for frame: NSRect) -> Placement? {
-        guard let screen = screenFor(frame), let id = screen.stableID else { return nil }
-        let vf = screen.visibleFrame
-        let right = frame.midX > vf.midX
-        return Placement(displayID: id, displayName: screen.localizedName, anchoredRight: right,
-                         edgeInset: right ? vf.maxX - frame.maxX : frame.minX - vf.minX,
-                         topInset: vf.maxY - frame.maxY)
-    }
-
-    /// The preferred display if it's connected, otherwise the main display (preference kept).
     private func targetFrame(size: CGSize) -> NSRect {
-        if let p = placement, let screen = NSScreen.screens.first(where: { $0.stableID == p.displayID }) {
-            let vf = screen.visibleFrame
-            let x = p.anchoredRight ? vf.maxX - p.edgeInset - size.width : vf.minX + p.edgeInset
-            return clamped(NSRect(x: x, y: vf.maxY - p.topInset - size.height,
-                                  width: size.width, height: size.height), to: screen)
-        }
-        // Default: top-right corner of the main (menu bar) display.
-        let vf = (NSScreen.primary ?? NSScreen.main)?.visibleFrame ?? .zero
-        return NSRect(x: vf.maxX - size.width - Self.margin,
-                      y: vf.maxY - size.height - Self.margin,
-                      width: size.width, height: size.height)
+        memory.frame(size: size, in: NSScreen.placementDisplays, margin: Self.margin)
+            ?? NSRect(origin: .zero, size: size)
     }
 
     private func screenFor(_ frame: NSRect) -> NSScreen? {
@@ -217,7 +207,9 @@ final class WidgetController {
         if ended {
             dragStart = nil
             panel.setFrame(clamped(panel.frame), display: true)
-            if let p = placement(for: panel.frame) { save(p) }
+            var m = memory
+            m.record(frame: panel.frame, displays: NSScreen.placementDisplays, prefer: true)
+            save(m)
             fullScreen.check()
             return
         }
