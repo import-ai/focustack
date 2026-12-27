@@ -65,21 +65,16 @@ final class FullScreenWatcher {
     }
 
     static func isCovered(_ screen: NSScreen) -> Bool {
+        // Desktop elements included: the full-screen backdrop is one.
         guard let primary = NSScreen.primary,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly],
                                                     kCGNullWindowID) as? [[String: Any]] else { return false }
         // CGWindowList uses top-left origin on the primary screen; AppKit uses bottom-left.
         let f = screen.frame
         let target = CGRect(x: f.minX, y: primary.frame.maxY - f.maxY, width: f.width, height: f.height)
-        let me = ProcessInfo.processInfo.processIdentifier
-        return list.contains { w in
-            guard (w[kCGWindowLayer as String] as? Int) == 0,
-                  (w[kCGWindowOwnerPID as String] as? pid_t) != me,
-                  ((w[kCGWindowAlpha as String] as? Double) ?? 1) > 0,
-                  let b = w[kCGWindowBounds as String] as? NSDictionary,
-                  let r = CGRect(dictionaryRepresentation: b) else { return false }
-            return r.minX <= target.minX + 1 && r.minY <= target.minY + 1
-                && r.maxX >= target.maxX - 1 && r.maxY >= target.maxY - 1
-        }
+        let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock")
+        return FullScreenDetection.isCovered(screen: target, windows: list.compactMap(WindowInfo.init),
+                                             dockPIDs: Set(dock.map(\.processIdentifier)),
+                                             me: ProcessInfo.processInfo.processIdentifier)
     }
 }
